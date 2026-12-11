@@ -78,6 +78,20 @@ test("queues busy compaction input and preserves images, including after disabli
 	assert.deepEqual(h.delivered, [[{ type: "text", text: "inspect this" }, image], "then explain"]);
 });
 
+test("setting a limit while Pi is busy does not interrupt it", async () => {
+	const h = harness();
+	h.state.tokens = 95_000;
+	h.state.idle = false;
+	await h.command("100k");
+	assert.equal(h.compactions.length, 0);
+
+	h.state.idle = true;
+	assert.deepEqual(h.input("next prompt"), { action: "handled" });
+	assert.equal(h.compactions.length, 1);
+	h.compactions[0].onComplete({ estimatedTokensAfter: 20_000 });
+	assert.deepEqual(h.delivered, ["next prompt"]);
+});
+
 test("session switches reset retry state and ignore stale compaction callbacks", async () => {
 	const h = harness();
 	await h.command("100k");
