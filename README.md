@@ -17,7 +17,9 @@ When enabled, the extension auto-compacts after a prompt finishes if context usa
 
 This is a soft limit: Pi's compaction settings, current model, system prompt, tools, and recent messages determine the final context size.
 
-Successful compaction rearms the soft limit using the resulting context size. If compaction fails or leaves usage above the threshold, retries wait for further growth to avoid a loop. Switching sessions clears pending input and compaction retry state; the configured limit remains enabled.
+Successful compaction rearms the soft limit using the resulting context size. If compaction fails or leaves usage above the threshold, retries wait for further growth to avoid a loop. Switching sessions clears pending input and compaction retry state.
+
+The soft limit is saved in the session as a custom entry, which the model never sees. Restarting Pi, resuming, or forking a session restores the limit last set on the active branch, and `/tree` navigation switches to the limit recorded on the target branch. New sessions start without a limit.
 
 ## Development
 
