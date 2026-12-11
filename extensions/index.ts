@@ -2,6 +2,7 @@ import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, InputEvent } from "@earendil-works/pi-coding-agent";
 
 const STATUS_ID = "max-context";
+const STATE_ENTRY_TYPE = "max-context";
 const MIN_BUFFER_TOKENS = 512;
 const MAX_BUFFER_TOKENS = 16_384;
 
@@ -52,6 +53,26 @@ export default function (pi: ExtensionAPI) {
 	function isDisableValue(input: string): boolean {
 		const trimmed = input.trim().toLowerCase();
 		return trimmed === "off" || trimmed === "none" || trimmed === "0";
+	}
+
+	function isValidLimit(value: unknown): value is number {
+		return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+	}
+
+	// Record the limit in the session so it survives restarts, resumes, and forks.
+	function persistLimit() {
+		pi.appendEntry(STATE_ENTRY_TYPE, { limit: maxContextTokens });
+	}
+
+	// Restore the latest limit recorded on the active branch; none means disabled.
+	function restoreLimit(ctx: ExtensionContext) {
+		let restored: number | null = null;
+		for (const entry of ctx.sessionManager.getBranch()) {
+			if (entry.type !== "custom" || entry.customType !== STATE_ENTRY_TYPE) continue;
+			const limit = (entry.data as { limit?: unknown } | undefined)?.limit;
+			restored = isValidLimit(limit) ? limit : null;
+		}
+		maxContextTokens = restored;
 	}
 
 	function notify(ctx: ExtensionContext, message: string, type: "info" | "warning" | "error" = "info") {
@@ -240,6 +261,7 @@ export default function (pi: ExtensionAPI) {
 			if (isDisableValue(args)) {
 				maxContextTokens = null;
 				lastCompactionStartedAtTokens = null;
+				persistLimit();
 				updateStatus(ctx);
 				notify(ctx, "Max context auto-compaction disabled.", "info");
 				return;
@@ -257,6 +279,7 @@ export default function (pi: ExtensionAPI) {
 
 			maxContextTokens = parsed;
 			lastCompactionStartedAtTokens = null;
+			persistLimit();
 			updateStatus(ctx);
 
 			notify(
@@ -316,6 +339,14 @@ export default function (pi: ExtensionAPI) {
 		compactionInFlight = false;
 		lastCompactionStartedAtTokens = null;
 		pendingUserInputs = [];
+		restoreLimit(ctx);
+		updateStatus(ctx);
+	});
+
+	// /tree navigation can move to a branch with a different recorded limit.
+	pi.on("session_tree", async (_event, ctx) => {
+		restoreLimit(ctx);
+		lastCompactionStartedAtTokens = null;
 		updateStatus(ctx);
 	});
 }
